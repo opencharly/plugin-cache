@@ -49,7 +49,7 @@ Compose the plugin candy in a box's `candy:` list:
 - `candy/plugin-cache/` — the plugin module: `plugin.go`, `cache_oci.go`,
   `schema/cache.cue`, `cmd/serve/main.go`.
 - `charly.yml` — the root project manifest (`discover: candy`).
-- `.github/workflows/tag-on-merge.yml` — CalVer tag + `CHANGELOG/` on merge.
+- `.github/workflows/tag-on-merge.yml` — the CalVer tag at every merge commit.
 
 ## Related
 
