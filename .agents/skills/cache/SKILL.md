@@ -53,6 +53,10 @@ DIRECTLY through `spec/refs`, so a plugin process reads and writes the SAME cach
 core singleton uses. The bypass is persisted in the cache's `git:` section via
 `refs.GitClient.SetBypass`, so a fresh core process honors it at construction.
 
+### Dropping the cache is atomic, and must stay so
+
+The cache is shared on-disk state that other charly processes on the same host write into, so `clear`/`refresh` never walk-and-delete the fetched-repo tree: they rename the root aside in one syscall and delete the renamed tree. A walk sees the directory refill mid-walk and its final `rmdir` fails with `ENOTEMPTY`; after the rename, a concurrent writer lands either in the stale tree or in a fresh root, which is the empty cache the command promises. A root that is already gone is success. Any future drop path follows the same rule: take the tree out of writers' reach first, then delete.
+
 ## When to use it
 
 Reach for `charly cache status` first when a `@github` resolution looks stale; use

@@ -43,3 +43,41 @@ func TestClearRepoCacheNoDirIsNoOp(t *testing.T) {
 		t.Fatalf("clearRepoCache on an absent dir must be a no-op, got: %v", err)
 	}
 }
+
+// TestClearRepoCacheToleratesAConcurrentWriter drives a writer against the repos cache for
+// the whole duration of the clear. A walk-and-delete fails here with ENOTEMPTY because the
+// directory refills mid-walk; the clear renames the tree aside first, so a writer lands
+// either in the stale tree or in a fresh root.
+func TestClearRepoCacheToleratesAConcurrentWriter(t *testing.T) {
+	root := t.TempDir()
+	t.Setenv("CHARLY_REPO_CACHE", root)
+	seed := filepath.Join(root, "github.com/opencharly/layer-supervisord@v2026.314.0710")
+	if err := os.MkdirAll(seed, 0o755); err != nil {
+		t.Fatalf("seed: %v", err)
+	}
+
+	// A writer racing the drop: it keeps creating entries under the root for as long as
+	// the test runs, which is what makes a walk-and-delete see a directory refill mid-walk.
+	stop := make(chan struct{})
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		for {
+			select {
+			case <-stop:
+				return
+			default:
+			}
+			_ = os.MkdirAll(filepath.Join(root, "github.com", "opencharly", "race"), 0o755)
+			_ = os.WriteFile(filepath.Join(root, "github.com", "opencharly", "race", "f"), []byte("x"), 0o644)
+		}
+	}()
+
+	if err := clearRepoCache(); err != nil {
+		close(stop)
+		<-done
+		t.Fatalf("clearRepoCache must not fail because another process is writing: %v", err)
+	}
+	close(stop)
+	<-done
+}

@@ -22,6 +22,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"path/filepath"
 
 	"github.com/opencharly/sdk"
 	pb "github.com/opencharly/spec/proto"
@@ -133,7 +134,27 @@ func clearRepoCache() error {
 	if _, err := os.Stat(dir); os.IsNotExist(err) {
 		return nil
 	}
-	return os.RemoveAll(dir)
+	// Drop it ATOMICALLY. A walk-and-delete sees a directory other charly processes on the
+	// same host refill mid-walk, and its final rmdir then fails with ENOTEMPTY. Renaming
+	// first takes the tree out of every writer's reach in one syscall: a concurrent writer
+	// either lands in the renamed tree (and is deleted with it) or recreates the root,
+	// which is the empty cache this command promises.
+	stale, err := os.MkdirTemp(filepath.Dir(dir), filepath.Base(dir)+".stale-")
+	if err != nil {
+		return err
+	}
+	// MkdirTemp made the directory it returned; Remove it so the rename target is free.
+	if err := os.Remove(stale); err != nil {
+		return err
+	}
+	if err := os.Rename(dir, stale); err != nil {
+		if os.IsNotExist(err) {
+			// Another process dropped it first: the cache is already empty.
+			return nil
+		}
+		return err
+	}
+	return os.RemoveAll(stale)
 }
 
 // CacheClearCmd drops every cached git answer (in-memory + the persisted file) AND the
