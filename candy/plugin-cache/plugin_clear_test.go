@@ -43,3 +43,42 @@ func TestClearRepoCacheNoDirIsNoOp(t *testing.T) {
 		t.Fatalf("clearRepoCache on an absent dir must be a no-op, got: %v", err)
 	}
 }
+
+// TestClearRepoCacheToleratesAConcurrentWriter is the regression guard for
+// opencharly/charly#1460: a charly process on the same host writing into the repos cache
+// while the clear walks it made os.RemoveAll fail with ENOTEMPTY, so a correct clear was
+// reported as an error. The clear renames the tree aside first, so a writer that lands
+// during the clear either follows it into the stale tree or recreates the root.
+func TestClearRepoCacheToleratesAConcurrentWriter(t *testing.T) {
+	root := t.TempDir()
+	t.Setenv("CHARLY_REPO_CACHE", root)
+	seed := filepath.Join(root, "github.com/opencharly/layer-supervisord@v2026.314.0710")
+	if err := os.MkdirAll(seed, 0o755); err != nil {
+		t.Fatalf("seed: %v", err)
+	}
+
+	// A writer racing the drop: it keeps creating entries under the root for as long as
+	// the test runs, which is what made RemoveAll see a directory refill mid-walk.
+	stop := make(chan struct{})
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		for i := 0; ; i++ {
+			select {
+			case <-stop:
+				return
+			default:
+			}
+			_ = os.MkdirAll(filepath.Join(root, "github.com", "opencharly", "race"), 0o755)
+			_ = os.WriteFile(filepath.Join(root, "github.com", "opencharly", "race", "f"), []byte("x"), 0o644)
+		}
+	}()
+
+	if err := clearRepoCache(); err != nil {
+		close(stop)
+		<-done
+		t.Fatalf("clearRepoCache must not fail because another process is writing: %v", err)
+	}
+	close(stop)
+	<-done
+}
