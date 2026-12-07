@@ -43,7 +43,8 @@ func NewProvider() pb.ProviderServer { return &provider{} }
 // even though a command's args are pass-through CLI tokens, not a structured plugin_input (so
 // the capability has no InputDef).
 func NewMeta() pb.PluginMetaServer {
-	return sdk.NewMeta([]sdk.ProvidedCapability{{Class: "command", Word: "cache"}},
+	return sdk.NewMeta(
+		[]sdk.ProvidedCapability{{Class: "command", Word: "cache"}},
 		schemaFS)
 }
 
