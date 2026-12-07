@@ -1,3 +1,2 @@
-# `charly check run` writes its run evidence under .check/<bed>/<calver>/; it is generated
-# evidence, never committed (the umbrella ignores the same path for the same reason).
+# Generated run state: `charly check run <bed>` writes .check/<bed>/<calver>/.
 .check/
