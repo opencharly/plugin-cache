@@ -57,12 +57,12 @@ func TestClearRepoCacheToleratesAConcurrentWriter(t *testing.T) {
 	}
 
 	// A writer racing the drop: it keeps creating entries under the root for as long as
-	// the test runs, which is what made RemoveAll see a directory refill mid-walk.
+	// the test runs, which is what makes a walk-and-delete see a directory refill mid-walk.
 	stop := make(chan struct{})
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
-		for i := 0; ; i++ {
+		for {
 			select {
 			case <-stop:
 				return

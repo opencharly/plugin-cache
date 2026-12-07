@@ -67,6 +67,29 @@ check-cache-ingest:
                     ${CHARLY_BIN} version | tail -1
                     ${CHARLY_BIN} cache ingest --help >/dev/null
                     echo "the ingest leaf resolves in ${CHARLY_BIN}"
+            - check: the drop path empties the fetched-repo cache while another process is writing into it
+              id: ci-cache-drop-live
+              context: [runtime]
+              timeout: 300s
+              exit_status: 0
+              stdout:
+                contains: git-ref cache dropped
+              command:
+                in_container: false
+                command: |
+                    set -eu
+                    root="$(mktemp -d)"
+                    trap 'rm -rf "$root"' EXIT
+                    export CHARLY_REPO_CACHE="$root"
+                    mkdir -p "$root/github.com/opencharly/seed"
+                    # A writer racing the drop, exactly like a second charly on the host.
+                    ( while :; do mkdir -p "$root/github.com/opencharly/race";                         printf x > "$root/github.com/opencharly/race/f" 2>/dev/null || true; done ) &
+                    writer=$!
+                    trap 'kill $writer 2>/dev/null || true; rm -rf "$root"' EXIT
+                    ${CHARLY_BIN} cache refresh
+                    kill $writer 2>/dev/null || true
+                    [ -z "$(ls -A "$root" 2>/dev/null)" ] || { echo "cache root not empty after the drop"; exit 1; }
+                    echo "CACHE-DROP-OK"
             - check: >-
                   the ingest lands a real public registry image's index in the named `registry` store keyed by the
                   ref, the stored manifest hashes to the digest the entry records, and the store holds ONE copy of
