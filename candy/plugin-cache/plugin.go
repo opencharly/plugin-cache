@@ -134,13 +134,11 @@ func clearRepoCache() error {
 	if _, err := os.Stat(dir); os.IsNotExist(err) {
 		return nil
 	}
-	// Drop it ATOMICALLY. os.RemoveAll walks the tree while other charly processes on
-	// the same host are writing into it, so a file created between the walk and the
-	// final rmdir makes the whole call fail with ENOTEMPTY (opencharly/charly#1460) —
-	// a correct refusal reported as a cache failure. Renaming first takes the tree out
-	// of every writer's reach in one syscall: a concurrent writer either lands in the
-	// renamed tree (and is deleted with it) or recreates the root, which is exactly the
-	// empty cache this command promises.
+	// Drop it ATOMICALLY. A walk-and-delete sees a directory other charly processes on the
+	// same host refill mid-walk, and its final rmdir then fails with ENOTEMPTY. Renaming
+	// first takes the tree out of every writer's reach in one syscall: a concurrent writer
+	// either lands in the renamed tree (and is deleted with it) or recreates the root,
+	// which is the empty cache this command promises.
 	stale, err := os.MkdirTemp(filepath.Dir(dir), filepath.Base(dir)+".stale-")
 	if err != nil {
 		return err

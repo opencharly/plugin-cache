@@ -44,11 +44,10 @@ func TestClearRepoCacheNoDirIsNoOp(t *testing.T) {
 	}
 }
 
-// TestClearRepoCacheToleratesAConcurrentWriter is the regression guard for
-// opencharly/charly#1460: a charly process on the same host writing into the repos cache
-// while the clear walks it made os.RemoveAll fail with ENOTEMPTY, so a correct clear was
-// reported as an error. The clear renames the tree aside first, so a writer that lands
-// during the clear either follows it into the stale tree or recreates the root.
+// TestClearRepoCacheToleratesAConcurrentWriter drives a writer against the repos cache for
+// the whole duration of the clear. A walk-and-delete fails here with ENOTEMPTY because the
+// directory refills mid-walk; the clear renames the tree aside first, so a writer lands
+// either in the stale tree or in a fresh root.
 func TestClearRepoCacheToleratesAConcurrentWriter(t *testing.T) {
 	root := t.TempDir()
 	t.Setenv("CHARLY_REPO_CACHE", root)
