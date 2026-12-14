@@ -17,8 +17,9 @@ resolution looks stale; use `clear`/`refresh` to force fresh resolution, and
 ## The command
 
 ```
-charly cache status         # the cache file path + entry count
+charly cache status         # the git-ref cache, then every named store with entries and size
 charly cache clear          # drop every cached git answer — the next resolutions are fresh
+charly cache clear --store <name>   # drop one named store and nothing else
 charly cache refresh        # drop the cache and note the next resolution re-warms the refs
 charly cache bypass         # persist the bypass — every resolution is fresh until turned off
 charly cache bypass --off   # turn the bypass off — the cache resumes

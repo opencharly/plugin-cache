@@ -21,10 +21,14 @@ import (
 	"embed"
 	"encoding/json"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
+	"strings"
 
 	"github.com/opencharly/sdk"
+	"github.com/opencharly/spec/cache"
 	pb "github.com/opencharly/spec/proto"
 	"github.com/opencharly/spec/refs"
 )
@@ -99,8 +103,8 @@ type CacheCmd struct {
 	ctx  context.Context
 	exec *sdk.Executor
 
-	Status  CacheStatusCmd  `cmd:"" help:"Show the git-ref cache (path, entry count, bypass state)"`
-	Clear   CacheClearCmd   `cmd:"" help:"Drop every cached git answer — the next resolutions are fresh"`
+	Status  CacheStatusCmd  `cmd:"" help:"Show the git-ref cache and every named store (entries, size)"`
+	Clear   CacheClearCmd   `cmd:"" help:"Drop every cached git answer, or one named store with --store"`
 	Refresh CacheRefreshCmd `cmd:"" help:"Drop the cache and note the next resolution re-warms the refs"`
 	Bypass  CacheBypassCmd  `cmd:"" help:"Persist the bypass — every resolution is fresh until turned off"`
 	Push    CachePushCmd    `cmd:"" help:"Push a named cache (an OCI layout) to a registry"`
@@ -108,14 +112,47 @@ type CacheCmd struct {
 	Ingest  CacheIngestCmd  `cmd:"" help:"Ingest a remote image ref into a named store (the registry store by default)"`
 }
 
-// CacheStatusCmd reports the cache file path + entry count.
+// CacheStatusCmd reports the git-ref cache file and every named store.
 type CacheStatusCmd struct{}
 
 func (c CacheStatusCmd) Run() error {
 	g := refs.NewGitClient("")
 	path, entries := g.CacheStatus()
 	fmt.Printf("cache: %s\nentries: %d (latest tags + default branches + resolved SHAs + downloads)\n", path, entries)
+	names, err := cache.NamedStores()
+	if err != nil {
+		return fmt.Errorf("list cache stores: %w", err)
+	}
+	for _, name := range names {
+		dir, err := cache.StoreDir(name)
+		if err != nil {
+			return err
+		}
+		store := cache.OpenLayout(dir)
+		size, err := treeSize(store.Dir())
+		if err != nil {
+			return fmt.Errorf("size of cache store %q: %w", name, err)
+		}
+		fmt.Printf("store %s: %d entries, %d bytes (%s)\n", name, store.Len(), size, store.Dir())
+	}
 	return nil
+}
+
+// treeSize sums the file sizes under dir.
+func treeSize(dir string) (int64, error) {
+	var total int64
+	err := filepath.WalkDir(dir, func(_ string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() {
+			return err
+		}
+		info, err := d.Info()
+		if err != nil {
+			return err
+		}
+		total += info.Size()
+		return nil
+	})
+	return total, err
 }
 
 // clearRepoCache removes the ON-DISK remote-repo cache (~/.cache/charly/repos + every
@@ -129,6 +166,11 @@ func clearRepoCache() error {
 	if err != nil {
 		return err
 	}
+	return dropTree(dir)
+}
+
+// dropTree removes a cache directory other processes may be writing into.
+func dropTree(dir string) error {
 	if _, err := os.Stat(dir); os.IsNotExist(err) {
 		return nil
 	}
@@ -156,10 +198,36 @@ func clearRepoCache() error {
 }
 
 // CacheClearCmd drops every cached git answer (in-memory + the persisted file) AND the
-// on-disk fetched-repo cache.
-type CacheClearCmd struct{}
+// on-disk fetched-repo cache, or with --store one named store.
+type CacheClearCmd struct {
+	Store string `name:"store" help:"Drop this one named store (see status) and nothing else"`
+}
+
+// clearStore drops the named store. Only a name status lists is accepted, so the
+// flag can never reach a directory that is not a store.
+func clearStore(name string) error {
+	names, err := cache.NamedStores()
+	if err != nil {
+		return fmt.Errorf("list cache stores: %w", err)
+	}
+	if !slices.Contains(names, name) {
+		return fmt.Errorf("no cache store %q (stores: %s)", name, strings.Join(names, ", "))
+	}
+	dir, err := cache.StoreDir(name)
+	if err != nil {
+		return err
+	}
+	if err := dropTree(dir); err != nil {
+		return fmt.Errorf("clear cache store %q: %w", name, err)
+	}
+	fmt.Printf("cache store %s cleared\n", name)
+	return nil
+}
 
 func (c CacheClearCmd) Run() error {
+	if c.Store != "" {
+		return clearStore(c.Store)
+	}
 	if err := refs.NewGitClient("").ClearCache(); err != nil {
 		return fmt.Errorf("clear cache: %w", err)
 	}
