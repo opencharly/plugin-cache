@@ -6,8 +6,9 @@ import "github.com/opencharly/spec/schema"
 // The store has every repository, plugin and result that charly keeps, and the next command takes it from there.
 #CacheSubcommand: schema.#CommandRow & {
 	deadline: "5m"
-	argument: close({})
+	argument: #CacheArgument
 }
+#CacheArgument: {} // the command takes no argument
 
 // #CacheReport is what `charly cache --format json` writes.
 #CacheReport: {
@@ -19,6 +20,8 @@ import "github.com/opencharly/spec/schema"
 
 // How many files of the store, and their size.
 #CacheAmount: {
-	file!: int & >=0
-	byte!: int & >=0
+	file!: #CacheNumber
+	byte!: #CacheNumber
 }
+
+#CacheNumber: int & >=0 // an empty store has 0 files, which #Count of the contract refuses

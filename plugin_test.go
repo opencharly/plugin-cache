@@ -27,6 +27,8 @@ func TestTheCommandTakesNoArgument(t *testing.T) {
 		"#CacheSubcommand.argument": {`{}`: true, `{status: true}`: false},
 		"#CacheReport": {
 			`{directory: "/s", entry: {"text/plain": 1}, content: {file: 2, byte: 0}, unneeded: {file: 0, byte: 0}}`: true,
+			`{directory: "/s", entry: {}, content: {file: 0, byte: 0}, unneeded: {file: 0, byte: 0}}`:                true,
+			`{directory: "/s", entry: {}, content: {file: 0, byte: -1}, unneeded: {file: 0, byte: 0}}`:               false,
 			`{directory: "s", entry: {}, content: {file: 0, byte: 0}, unneeded: {file: 0, byte: 0}}`:                 false,
 			`{directory: "/s", entry: {}, content: {file: 0, byte: 0}}`:                                              false,
 		},
@@ -113,7 +115,7 @@ func TestTheCommandFailsWhereTheStoreCannotBeRead(t *testing.T) {
 }
 
 func TestAnAmountHasTheUnitThatFits(t *testing.T) {
-	for size, want := range map[int64]string{0: "0 B", 999: "999 B", 1000: "1.0 kB", 999_949: "999.9 kB", 999_950: "1.0 MB", 40_627_770: "40.6 MB", 5_000_000_000: "5.0 GB", 7_100_000_000_000_000: "7100.0 TB"} {
+	for size, want := range map[params.CacheNumber]string{0: "0 B", 999: "999 B", 1000: "1.0 kB", 999_949: "999.9 kB", 999_950: "1.0 MB", 40_627_770: "40.6 MB", 5_000_000_000: "5.0 GB", 7_100_000_000_000_000: "7100.0 TB"} {
 		if got := amount(size); got != want {
 			t.Errorf("%d: %q, want %q", size, got, want)
 		}

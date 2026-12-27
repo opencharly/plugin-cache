@@ -87,13 +87,13 @@ func look(store *storekit.Store) (params.CacheReport, error) {
 			return seen, err
 		}
 		seen.Content.File++
-		seen.Content.Byte += info.Size()
+		seen.Content.Byte += params.CacheNumber(info.Size())
 	}
 	unneeded, err := store.UnreferencedBlobs()
 	if err != nil {
 		return seen, err
 	}
-	seen.Unneeded = params.CacheAmount{File: int64(len(unneeded)), Byte: storekit.BlobBytes(unneeded)}
+	seen.Unneeded = params.CacheAmount{File: params.CacheNumber(len(unneeded)), Byte: params.CacheNumber(storekit.BlobBytes(unneeded))}
 	return seen, nil
 }
 
@@ -109,7 +109,7 @@ func write(c sdk.Command, seen params.CacheReport) error {
 }
 
 // amount is a number of bytes in the unit that fits it.
-func amount(bytes int64) string {
+func amount(bytes params.CacheNumber) string {
 	if bytes < 1000 {
 		return fmt.Sprintf("%d B", bytes)
 	}

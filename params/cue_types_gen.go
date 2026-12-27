@@ -10,6 +10,9 @@ import (
 // The store has every repository, plugin and result that charly keeps, and the next command takes it from there.
 type CacheSubcommand spec.CommandRow
 
+type CacheArgument struct {
+}
+
 // #CacheReport is what `charly cache --format json` writes.
 type CacheReport struct {
 	Directory spec.Directory `yaml:"directory,omitempty" json:"directory"`
@@ -23,7 +26,9 @@ type CacheReport struct {
 
 // How many files of the store, and their size.
 type CacheAmount struct {
-	File int64 `yaml:"file,omitempty" json:"file"`
+	File CacheNumber `yaml:"file,omitempty" json:"file"`
 
-	Byte int64 `yaml:"byte,omitempty" json:"byte"`
+	Byte CacheNumber `yaml:"byte,omitempty" json:"byte"`
 }
+
+type CacheNumber int64
