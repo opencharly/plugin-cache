@@ -1,0 +1,24 @@
+package schema
+
+import "github.com/opencharly/spec/schema"
+
+// Say what the store on this machine holds, and how large it is.
+// The store has every repository, plugin and result that charly keeps, and the next command takes it from there.
+#CacheSubcommand: schema.#CommandRow & {
+	deadline: "5m"
+	argument: close({})
+}
+
+// #CacheReport is what `charly cache --format json` writes.
+#CacheReport: {
+	directory!: schema.#Directory
+	entry!: {[schema.#Text]: schema.#Count} // how many entries there are of each media type, which says what an entry is
+	content!:  #CacheAmount // all of it
+	unneeded!: #CacheAmount // the part that is left over: no entry has it any more
+}
+
+// How many files of the store, and their size.
+#CacheAmount: {
+	file!: int & >=0
+	byte!: int & >=0
+}

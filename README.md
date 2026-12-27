@@ -1,60 +1,37 @@
 # plugin-cache
 
-The `charly cache` git-ref cache operator surface for OpenCharly — served as a
-charly `command:cache` plugin (dual-placement: compiled-in + external).
+The command `charly cache` says what charly keeps on this machine, and how large it is.
 
-The cache is the store of resolved `@github` refs charly keeps so repeated
-resolutions do not re-fetch. Reach for `charly cache status` first when a
-resolution looks stale; use `clear`/`refresh` to force fresh resolution, and
-`bypass` when every resolution must hit the network.
-
-## What it provides
-
-| Capability | Surface |
-|---|---|
-| `command:cache` | the `charly cache` CLI — `status`, `clear`, `refresh`, `bypass`, plus the OCI-transport `push`/`pull` and the registry `ingest` |
-
-## The command
-
-```
-charly cache status         # the git-ref cache, then every named store with entries and size
-charly cache clear          # drop every cached git answer — the next resolutions are fresh
-charly cache clear --store <name>   # drop one named store and nothing else
-charly cache refresh        # drop the cache and note the next resolution re-warms the refs
-charly cache bypass         # persist the bypass — every resolution is fresh until turned off
-charly cache bypass --off   # turn the bypass off — the cache resumes
-charly cache push <name> <ref>   # push a named cache (an OCI layout) to a registry
-charly cache pull <name> <ref>   # pull a named cache into its local OCI layout
-charly cache ingest <ref>        # ingest a remote ref into a named store (the registry store by default)
+```console
+$ charly cache
+/home/ann/.cache/charly/store: 40.8 MB in 4517 files, 0 B of it left over. Entries by media type:
+    1544 application/vnd.opencharly.load.v1+json
+       1 application/vnd.opencharly.plugin.binary.v1
+      75 application/vnd.opencharly.repository.v1
+      75 application/vnd.opencharly.rev.v1
 ```
 
-The cache is the `cache:` section of the per-host `charly.yml`
-(`~/.config/charly/charly.yml`) — shared on-disk state. The plugin operates on it
-directly through `spec/refs`, so a plugin process reads and writes the SAME cache
-the core singleton uses. The bypass is persisted in the cache's `git:` section
-via `refs.GitClient.SetBypass`, so a fresh core process honors it at
-construction. The OCI-transport leaves (`push`/`pull`) reach `verb:oci`
-cache-push/cache-pull over the peer-dispatch leg and need the compiled-in
-placement.
+charly keeps everything it has fetched or computed in one store, and the next command takes it from there (D-STORE-3 in
+[`DESIGN.md`](https://github.com/opencharly/opencharly/blob/main/DESIGN.md)). An entry is one such thing, for example one
+commit of a repository, the result of loading a project, or a plugin that was built here. The command counts the entries by
+their media type, which says what an entry is.
 
-## How to use it
+An entry has one file or many, and equal content is in the store once, however many entries have it. So the number of files
+says nothing about the number of entries. "Left over" is the content that no entry has any more, because its entry was
+replaced or removed.
 
-Compose the plugin candy in a box's `candy:` list:
+`charly cache --format json` writes the same as JSON, for a program to read. The definition `#CacheReport` in
+[`schema/cache.cue`](schema/cache.cue) says what each field is.
 
-```yaml
-- '@github.com/opencharly/plugin-cache/candy/plugin-cache:<tag>'
+The command only reads. What is in the store is not fetched again, so a branch of a repository stays at the commit it had.
+To fetch it again, write `--refresh` before the command, for example `charly --refresh box validate`.
+
+## Develop
+
+```sh
+go test ./params -update      # after a change in schema/: generates params/cue_types_gen.go
+go vet ./... && golangci-lint run ./... && go test -race -count=1 ./...
 ```
 
-## Layout
-
-- `candy/plugin-cache/` — the plugin module: `plugin.go`, `cache_oci.go`,
-  `schema/cache.cue`, `cmd/serve/main.go`.
-- `charly.yml` — the root project manifest (`discover: candy`).
-- `.github/workflows/tag-on-merge.yml` — the CalVer tag at every merge commit.
-
-## Related
-
-- Owning skill: `/charly-cache:cache` (projected from the embedded
-  `cache-skill:` entity).
-- `/charly-internals:git-workflow` — pin discipline and merged-ref-only pins.
-- [`opencharly/charly`](https://github.com/opencharly/charly) — the charly CLI.
+`-count=1` makes Go run the tests every time. They start the plugin as a program of its own, and Go does not see that this
+program has changed: without the option it shows the result of an earlier run.
